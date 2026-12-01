@@ -8,6 +8,10 @@
 요금제별 사용자가 API 응답과 페이지에서 실제로 무엇을 받는지 확인하고,
 무료 사용자가 Pro 데이터를 들고 있으면 빌드를 실패시킵니다.
 
+[![npm](https://img.shields.io/npm/v/evershield)](https://www.npmjs.com/package/evershield)
+[![license](https://img.shields.io/github/license/inviy/evershield)](LICENSE)
+[![false positives](https://img.shields.io/badge/false%20positives-0%20on%2052%20real%20builds-brightgreen)](docs/corpus.md)
+
 [English](README.md)
 
 ## 왜 만들었나

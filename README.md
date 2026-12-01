@@ -8,6 +8,10 @@
 users actually receive, in the API response and in the page, and fails the
 build when a free user is holding your Pro data.
 
+[![npm](https://img.shields.io/npm/v/evershield)](https://www.npmjs.com/package/evershield)
+[![license](https://img.shields.io/github/license/inviy/evershield)](LICENSE)
+[![false positives](https://img.shields.io/badge/false%20positives-0%20on%2052%20real%20builds-brightgreen)](docs/corpus.md)
+
 [한국어](README.ko.md)
 
 ## Why I built it
