@@ -34,8 +34,6 @@ jobs:
       - name: npm CLI with staged publishing (11.15+; npm 12 needs a newer Node 22)
         run: npm install -g npm@11 && npm --version
       - run: pnpm install --frozen-lockfile
-      - name: Chromium for the layer 3 integration test
-        run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Tag must match package.json
         run: |
           tag="${GITHUB_REF_NAME#v}"

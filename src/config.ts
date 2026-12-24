@@ -211,11 +211,13 @@ function parseSurfaceConfig(raw: unknown, where: string): SurfaceConfig {
   if (!isRecord(raw)) throw new ConfigError(`${where} must be an object`);
   const base = parseBaseUrl(raw, where);
 
-  if (!isRecord(raw.identities) || Object.keys(raw.identities).length === 0) {
+  // Only the address is required: without accounts there is a signed-out visitor, without pages the front page.
+  const declared = raw.identities ?? { visitor: {} };
+  if (!isRecord(declared) || Object.keys(declared).length === 0) {
     throw new ConfigError(`${where}.identities must define at least one identity`);
   }
   const identities: Record<string, SurfaceIdentityConfig> = {};
-  for (const [name, value] of Object.entries(raw.identities)) {
+  for (const [name, value] of Object.entries(declared)) {
     const at = `${where}.identities.${name}`;
     if (!isRecord(value)) throw new ConfigError(`${at} must be an object`);
     const identity: SurfaceIdentityConfig = {};
@@ -234,13 +236,19 @@ function parseSurfaceConfig(raw: unknown, where: string): SurfaceConfig {
       if (typeof value.storageState !== "string" || value.storageState.length === 0) throw new ConfigError(`${at}.storageState must be a file path`);
       identity.storageState = value.storageState;
     }
+    if (value.profile !== undefined) {
+      if (typeof value.profile !== "string" || value.profile.length === 0) throw new ConfigError(`${at}.profile must be a directory saved by "evershield login"`);
+      identity.profile = value.profile;
+    }
     identities[name] = identity;
   }
 
-  const tiers = parseTiers(raw, where, identities);
+  const names = Object.keys(identities);
+  const tiers = raw.tiers === undefined && names.length === 1 ? names : parseTiers(raw, where, identities);
 
-  if (!Array.isArray(raw.pages) || raw.pages.length === 0) throw new ConfigError(`${where}.pages must list at least one page`);
-  const pages: PageConfig[] = raw.pages.map((entry, index) => {
+  const listed = raw.pages ?? [{ path: "/" }];
+  if (!Array.isArray(listed) || listed.length === 0) throw new ConfigError(`${where}.pages must list at least one page`);
+  const pages: PageConfig[] = listed.map((entry, index) => {
     const at = `${where}.pages[${index}]`;
     if (!isRecord(entry)) throw new ConfigError(`${at} must be an object`);
     if (typeof entry.path !== "string" || !entry.path.startsWith("/")) throw new ConfigError(`${at}.path must start with "/" (relative to baseUrl)`);

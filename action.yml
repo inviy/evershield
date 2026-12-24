@@ -8,13 +8,21 @@ branding:
 
 inputs:
   command:
-    description: "What to run: scan (layer 1, the built files) or audit (layer 2, API responses per identity; needs an audit section in the config)"
+    description: "What to run: scan (the built files), check (the running app, in the runner's Chrome) or audit (listed API endpoints per identity; needs an audit section in the config)"
     required: false
     default: scan
   path:
     description: Built artifact directory to scan (for example dist or .next). Required for scan, ignored for audit
     required: false
     default: ""
+  start:
+    description: "For check: command that starts the app, for example npm start. Empty means it is already running or the config names a deployed address"
+    required: false
+    default: ""
+  url:
+    description: "For check: address the started app answers on"
+    required: false
+    default: http://localhost:3000
   version:
     description: evershield npm version to run
     required: false
@@ -64,6 +72,8 @@ runs:
       env:
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_PATH: ${{ inputs.path }}
+        INPUT_START: ${{ inputs.start }}
+        INPUT_URL: ${{ inputs.url }}
         INPUT_VERSION: ${{ inputs.version }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_MIN_CONFIDENCE: ${{ inputs.min-confidence }}
@@ -80,10 +90,13 @@ runs:
               exit 0
             fi
             args=(scan "$INPUT_PATH") ;;
+          check)
+            args=(check)
+            [ -n "$INPUT_START" ] && args+=(--start "$INPUT_START" "$INPUT_URL") ;;
           audit)
             args=(audit) ;;
           *)
-            echo "::error::evershield: unknown command \"$INPUT_COMMAND\" (use scan or audit)"
+            echo "::error::evershield: unknown command \"$INPUT_COMMAND\" (use scan, check or audit)"
             echo "exit-code=2" >> "$GITHUB_OUTPUT"
             exit 0 ;;
         esac
@@ -103,7 +116,7 @@ runs:
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ steps.scan.outputs.sarif-file }}
-        category: ${{ inputs.command == 'audit' && 'evershield-audit' || 'evershield' }}
+        category: ${{ inputs.command == 'scan' && 'evershield' || format('evershield-{0}', inputs.command) }}
 
     - shell: bash
       env:

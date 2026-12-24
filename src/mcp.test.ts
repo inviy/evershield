@@ -28,7 +28,7 @@ test("tools/list exposes every tool with a JSON schema; notifications get no rep
   const list = (await handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as { result: { tools: typeof TOOLS } };
   assert.deepEqual(
     list.result.tools.map((tool) => tool.name),
-    ["evershield_scan", "evershield_recon", "evershield_audit", "evershield_surface", "evershield_explain_rule"],
+    ["evershield_check", "evershield_scan", "evershield_recon", "evershield_audit", "evershield_surface", "evershield_explain_rule"],
   );
   assert.ok(list.result.tools.every((tool) => tool.inputSchema.type === "object"));
   assert.equal(await handleMessage({ jsonrpc: "2.0", method: "notifications/initialized" }), null);
@@ -66,6 +66,15 @@ test("evershield_recon and evershield_explain_rule", async () => {
   });
   const unknown = await call("evershield_explain_rule", { ruleId: "artifact/nope" });
   assert.equal(unknown.result.isError, true);
+});
+
+test("evershield_check stays on this machine, and its arguments cannot become options", async () => {
+  const remote = await call("evershield_check", { address: "https://example.com" });
+  assert.equal(remote.result.isError, true);
+  assert.match(remote.result.content[0]!.text, /not on this computer/);
+  const sneaky = await call("evershield_check", { address: "--start=touch /tmp/evershield-owned", page: ["--start=x"] });
+  assert.equal(sneaky.result.isError, true);
+  assert.doesNotMatch(sneaky.result.content[0]!.text, /starting/);
 });
 
 test("serve speaks newline-delimited JSON-RPC over streams and reports parse errors", async () => {

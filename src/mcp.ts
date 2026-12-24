@@ -4,9 +4,10 @@
  * the code. Newline-delimited JSON-RPC 2.0, no dependencies.
  *
  * Tools wrap the CLI with `--format json`, so an agent gets exactly what a
- * CI run would. Nothing here widens what the CLI can do: `audit` and
- * `surface` still only talk to the origin in the operator's config, and
- * `recon` runs REA only from PATH, never from a path the agent chooses.
+ * CI run would. Nothing here widens what the CLI can do: `check` opens only
+ * addresses on this machine or the config's own, `audit` and `surface` talk
+ * to the origin in the operator's config, no tool takes a command to run,
+ * and `recon` runs REA only from PATH, never from a path the agent chooses.
  *
  * Reports quote what was scanned (file names, identifiers, page text), and
  * a scanned repository or page can be written to address the agent reading
@@ -43,6 +44,21 @@ const GATE_PROPERTIES = {
 
 export const TOOLS = [
   {
+    name: "evershield_check",
+    description:
+      "Start here for a running web app. Opens the app on this computer in the installed Chrome or Edge, follows its links, and reports data that arrives without being shown: a paid plan's values in a free account's responses, real text behind a blur, credentials in JSON. Each suspicious value is settled by replaying the page with that value changed; replays never call the app's API again. Needs the dev server running. Accounts come from `evershield login <name>`, which the user runs themselves; without them the app is seen as a signed-out visitor.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        address: { type: "string", description: "Address on this computer, e.g. http://localhost:3000/report (default: the config's baseUrl, else the first app found on the usual ports)" },
+        as: { type: "array", items: { type: "string" }, description: 'Accounts to compare, least access first, e.g. ["free", "pro"] (default: every saved sign-in)' },
+        page: { type: "array", items: { type: "string" }, description: "Check only these paths instead of following links" },
+        pages: { type: "integer", minimum: 1, maximum: 200, description: "How many pages to visit when following links (default 10)" },
+        ...GATE_PROPERTIES,
+      },
+    },
+  },
+  {
     name: "evershield_scan",
     description:
       "Layer 1. Scan a built web directory (dist, .next, build) or a package (.apk, .aab, .ipa, .asar, npm .tgz from `npm pack`) for what should not ship: secrets, source maps, server-only env names, internal endpoints. Returns the JSON report; `blocking` is how many findings fail the gate.",
@@ -75,7 +91,7 @@ export const TOOLS = [
   {
     name: "evershield_surface",
     description:
-      "Layer 3. Open the pages in the config's `surface` block as each identity in headless Chromium and report content that is present but hidden (blurred paywalls, display:none, data attributes, storage). Needs Playwright.",
+      "Layer 3. Open the pages in the config's `surface` block as each identity in the installed Chrome or Edge and report data that is received or present but not shown. Same engine as evershield_check, limited to what the config lists.",
     inputSchema: { type: "object", properties: { ...GATE_PROPERTIES } },
   },
   {
@@ -92,6 +108,11 @@ export const TOOLS = [
 function str(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key];
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function list(args: Record<string, unknown>, key: string): string[] {
+  const value = args[key];
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
 }
 
 function gateArgs(args: Record<string, unknown>): string[] {
@@ -157,6 +178,19 @@ export async function explainRule(ruleId: string, docsPath = path.resolve(import
 export async function callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const target = str(args, "target");
   switch (name) {
+    case "evershield_check": {
+      const address = str(args, "address");
+      const as = list(args, "as");
+      // Values are passed as --name=value, so none of them can turn into an option.
+      return cliTool([
+        "check",
+        ...gateArgs(args),
+        ...(as.length > 0 ? [`--as=${as.join(",")}`] : []),
+        ...list(args, "page").map((page) => `--page=${page}`),
+        ...(typeof args.pages === "number" ? [`--pages=${args.pages}`] : []),
+        ...(address === undefined ? [] : ["--", address]),
+      ]);
+    }
     case "evershield_scan":
       if (target === undefined) return { content: [{ type: "text", text: "target is required" }], isError: true };
       return cliTool(["scan", target, ...gateArgs(args)]);
@@ -195,7 +229,7 @@ export async function handleMessage(message: Request): Promise<object | null> {
           capabilities: { tools: {} },
           serverInfo: { name: "evershield", version: VERSION },
           instructions:
-            "Run evershield_scan or evershield_recon on the build output after changing anything the browser or app receives. Fix findings at the source; never add an ignore without a reason.",
+            "After changing API responses or what a plan can see, run evershield_check against the running dev server. After changing the bundle, env vars or public files, run evershield_scan on the build output. Fix findings at the source; never add an ignore without a reason.",
         });
       }
       case "ping":
