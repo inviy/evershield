@@ -4,9 +4,14 @@
 
 # evershield
 
-**Your paywall is probably just CSS.** evershield checks what each plan's
-users actually receive, in the API response and in the page, and fails the
-build when a free user is holding your Pro data.
+**Your paywall is probably just CSS.** evershield opens your app, compares
+what each plan's users receive with what they are shown, and tells you when a
+free user is holding your Pro data. One command, no dependencies, nothing
+leaves your computer.
+
+```bash
+npx evershield check
+```
 
 [![npm](https://img.shields.io/npm/v/evershield)](https://www.npmjs.com/package/evershield)
 [![license](https://img.shields.io/github/license/inviy/evershield)](LICENSE)
@@ -38,70 +43,112 @@ that reverse engineer web apps now read it automatically.
 | "Upgrade to see" in place of a chart | the chart data, in the API response |
 | a clean production build | a billing key in the bundle, the source in a `.map` |
 
-## What evershield does
+## Try it on your app
 
-It calls your app as each identity you configure (anonymous, free, pro, …),
-compares what each one receives, and fails CI when a lower plan gets a
-higher plan's data. It checks three places, from what the user sees down to
-what the bundle ships:
-
-| Layer | Command | Catches | Example |
-|---|---|---|---|
-| **3 · Surface** | `surface` | data hidden by CSS instead of withheld by the server | blurred Pro numbers present in the free page's DOM |
-| **2 · Response** | `audit` | higher-tier fields in lower-tier API responses | "Pro only" metrics in every free user's JSON |
-| **1 · Artifact** | `scan` | keys, internal URLs, source maps in the build or npm tarball | a billing key in the bundle, a published `.map` |
-
-Every finding names the file, response path or DOM selector, says how sure
-it is, and says how to fix it. Matched secrets are never printed in full.
-
-## Try it in 30 seconds
+Start your app the way you always do, then:
 
 ```bash
-npx evershield demo                                # layers 1 and 2, no setup
-npx playwright install chromium                    # once, for layer 3
-npx -p evershield -p playwright evershield demo    # all three layers
+npx evershield check
+```
+
+That is the whole setup. It finds the app on your computer, opens its pages
+in the Chrome or Edge you already have, and reports data that arrives without
+being shown. To compare what a free and a paid account receive, sign in once
+as each, in a window that opens for you:
+
+```bash
+npx evershield login free
+npx evershield login pro
+npx evershield check
 ```
 
 ```
-━━ Layer 3 · what the free user's page holds but cannot see
-✖ [high/high] /: "Burstiness score 0.82 (human-like)" is visible to pro and present but hidden for free (text hidden by blur)
-━━ Layer 2 · what the free user's API response carries
-✖ [high/high] GET /api/report returns "burstiness" to free, which the config says must not receive it
-━━ Layer 1 · what the shipped bundle gives away
-✖ [critical/high] Stripe secret key shipped in assets/main.js
+/report
+  ✖ free already receives data only pro is shown
+      GET /api/report
+        burstiness  0.4419  (blurred on the page)
+        advice      Cut the second paragraph and lead with numbers.
+      Checked by changing these values: pro's page changed, free's did not.
+      Fix: Decide on the server who is asking and leave these fields out of the response for free. …
 
-The paywall was CSS; the data was already in the free user's hands.
+/lessons
+  ✖ free receives all 12 items of a list and the page shows 3; pro sees the rest
+      …
+/account
+  ✓ held back from free on the server: invoices[].total
+
+✓ nothing to report on /
+
+2 leaks on 2 pages. 6 responses read, 13 page loads replayed with changed values.
 ```
 
-`npx evershield demo --fixed` runs the same app after the fixes and reports
-nothing.
+No app at hand? `npx evershield demo` runs everything on a small built-in app
+whose paywall is only CSS, and `demo --fixed` on the same app repaired.
+
+## How it can be sure
+
+Matching text on the page against text in a response is guesswork: a 3 in one
+and a 3 in the other may have nothing to do with each other, and a value can
+be drawn as a bar with no text at all. So evershield does not stop at reading.
+It records each page, loads it again from the recording with a value changed,
+and watches whose page moves:
+
+- it changes Pro's page and not free's, and free holds the value: **a leak**
+- it changes both: shared data, fine
+- it changes the text behind a blur: the blur covers something real
+- it changes nothing behind the blur: a stand-in, which is the right way to
+  do it, and is not reported
+
+The recording answers the page's API calls, so the experiments never reach
+your API and never write anything.
+
+Measured on [40 small test apps](docs/accuracy.md), 20 that leak in ways real
+apps do and 20 that only look like it: all 20 found, none of the others
+accused. The previous release, 0.7.1, found 4 and accused 6. They are our own
+test apps, so read that as "these cases are covered", not as a promise.
+
+## What else it does
+
+| What it looks at | Command | Catches |
+|---|---|---|
+| **The running app** | `check` | paid values in a free account's responses, lists cut short in the browser, real text behind a blur, credentials in JSON |
+| **The build** | `scan` | keys, internal URLs and source maps in a bundle, app package or npm tarball |
+| **API contracts** | `audit` | fields you declared a plan must not receive, on endpoints you list |
+
+`surface` is the engine behind `check`, for exactly the pages and accounts in
+your config. Every finding names the response path, DOM selector or file, says
+how sure it is, and says how to fix it. Matched secrets are never printed in
+full. `--html report.html` adds pictures: the page as that user sees it, and
+the same page with the blur lifted.
 
 ## Who it is for
 
 - **Useful if** you ship a web app with free and paid plans, especially one
-  built fast or with an AI coding agent, and you want CI to fail before a
-  plan boundary leaks. Layer 1 alone is also a pre-publish gate for npm
-  packages (`npm pack && npx evershield scan *.tgz`).
-- **Not for** finding vulnerabilities in code you do not own, replacing a
-  pentest, or replacing a secret scanner on your repository history.
+  built fast or with an AI coding agent, and you want to know before your
+  users do. `scan` alone is also a pre-publish gate for npm packages
+  (`npm pack && npx evershield scan *.tgz`).
+- **Not for** finding vulnerabilities in apps you do not own (the command line
+  only opens addresses on your own computer), replacing a pentest, or
+  replacing a secret scanner on your repository history. Tools that scan a
+  public address for exposed keys, open database rules and missing headers
+  are plentiful; this one looks at what happens after sign-in.
 
 ## Limits, honestly
 
-- Layers 2 and 3 need setup: test accounts for each plan (tokens or a saved
-  browser session in environment variables), the endpoints and pages to
-  check, and what each plan must not receive. Expect 10 to 30 minutes.
-- It checks what you list. An endpoint or page you leave out is not audited.
-- Layer 1 overlaps with gitleaks and trufflehog, which can also scan a build
-  directory; run both. What evershield adds there is build-aware filtering,
-  app packages and npm tarballs, and the same gate and SARIF output.
-- Pre-release, one maintainer, tested on one production app so far (the side
-  project above). Issues and false-positive reports are the most useful
-  contribution right now.
+- `check` sees what a page loads when it opens. Data fetched after a click,
+  over a WebSocket or inside a cross-origin frame is not looked at.
+- Without a second account it can show what is behind a blur, but not whether
+  a value that is missing from the page belongs to the paid plan. It lists
+  those as things to look at and does not fail on them.
+- Data embedded in the document (`__NEXT_DATA__`, React Server Components) is
+  compared by reading, not by experiment, so those findings say medium
+  confidence.
+- `scan` overlaps with gitleaks and trufflehog, which can also scan a build
+  directory; run both.
+- Pre-release, one maintainer. Issues and false-positive reports are the most
+  useful contribution right now.
 
-> Status: pre-release. All three layers work. Follow the
-> [roadmap](docs/design.md#roadmap) or open an issue to help shape it.
-
-## Get started
+## On every pull request
 
 ```bash
 npx evershield init              # writes evershield.config.json and a GitHub workflow
@@ -110,14 +157,14 @@ npx evershield scan ./dist       # ./.next for Next.js; exit 0 means nothing blo
 ```
 
 New to it? [Your first evershield run](docs/tutorial.md) takes about ten
-minutes, from the demo to a passing check on your own build.
+minutes, from the demo to a passing check on your own app.
 
 ## Guides
 
 | I want to | Guide |
 |---|---|
-| fail CI when a free user receives Pro fields | [Audit API responses](docs/how-to/audit-api-responses.md) |
-| find Pro content hidden by CSS in the free page | [Find cosmetic paywalls](docs/how-to/find-cosmetic-paywalls.md) |
+| pin down which fields a plan must never receive | [Audit API responses](docs/how-to/audit-api-responses.md) |
+| compare what a free and a paid account receive | [Find data your app sends without showing](docs/how-to/find-cosmetic-paywalls.md) |
 | check a build or `.apk`/`.ipa`/`.asar` for keys and source maps | [Scan the build](docs/how-to/scan-the-build.md) |
 | see what a reverse-engineering tool gets from my app | [Check what reverse engineers get](docs/how-to/check-what-reverse-engineers-get.md) |
 | run it on every pull request | [Run in CI](docs/how-to/run-in-ci.md) |
@@ -129,7 +176,7 @@ Reference: [CLI and Action](docs/reference/cli.md) · [rules](docs/rules.md) ·
 
 ## Measured on real code
 
-Every rule change runs against a [false-positive corpus](docs/corpus.md): 42
+The rules for builds are measured separately. Every change to them runs against a [false-positive corpus](docs/corpus.md): 42
 pinned npm packages that ship to browsers (React, Vue, Firebase, Supabase,
 Auth0, Sentry, Stripe.js, PostHog, three.js, pdf.js and more) plus 10 default
 apps from Next.js, Vite, SvelteKit, Astro and Expo (Hermes bytecode)
@@ -153,7 +200,8 @@ itself on every build.
 
 ## Principles
 
-- **Defensive only.** It audits targets you own, listed in your config.
+- **Defensive only.** It opens apps on your own computer, or the ones named in
+  your project's config.
 - **Local only.** Nothing leaves your machine. No telemetry.
 - **Evidence first.** Every finding has a location and a confidence. Noise is
   a bug.

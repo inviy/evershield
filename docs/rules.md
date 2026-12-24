@@ -151,7 +151,11 @@ A field whose name is credential-like (`password`, `password_hash`,
 `secret`, `api_key`, `access_token`, `refresh_token`, `private_key`, `ssn`,
 `card_number`, `cvv`, camelCase variants) with a non-boolean value, in any
 identity's response. **High / high**: over-fetching the whole record.
-Reported once per path. `has_password: true` is not a finding.
+Reported once per path. `has_password: true` is not a finding, nor is an empty
+or masked value (`****1234`), a sign-in endpoint returning the caller's own
+session tokens, or a value made for the browser (Stripe client secrets and
+publishable keys). `evershield check` applies this rule to every JSON response
+the pages receive.
 
 ### response/higher-tier-field-in-lower-tier
 
@@ -175,14 +179,28 @@ body.
 
 ## Layer 3: surface
 
-Surface rules run on what each identity's headless browser holds after a
-page settles: every text-bearing element with whether a person can see it,
-`data-*` attributes and input values, inline scripts (including framework
-payloads such as `__NEXT_DATA__` and RSC), and `localStorage` /
-`sessionStorage`. An element counts as hidden when it or an ancestor has
-`display: none`, `visibility: hidden`, `opacity` below 0.1, a `blur()` of 2px
-or more, transparent text, zero size, or lies outside an `overflow` box
-(`max-height: 0` and similar).
+Surface rules run on what each identity's browser holds after a page settles:
+
+- every text-bearing element with whether a person can see it, including
+  inside open web components
+- `data-*`, `title`, `alt` and `aria-*` attributes, form values, chart shapes,
+  the addresses of links, images and videos
+- every JSON response the page asked for, and JSON embedded in the document
+  (`__NEXT_DATA__`, React Server Components, `window.X = {…}`)
+- `localStorage` and `sessionStorage`
+
+An element counts as hidden when it or an ancestor has `display: none`,
+`visibility: hidden`, `opacity` below 0.1, a `blur()` of 2px or more,
+transparent text (gradient and outlined text is not transparent), zero size,
+lies outside an `overflow` box, or lies under a frosted panel
+(`backdrop-filter: blur()`).
+
+**Experiments.** Where a page can be replayed, evershield loads it again from
+its own recording with values changed and compares the two renderings. That
+settles whether a value is shown, which reading alone cannot. Whatever changes
+between two *unchanged* loads (clocks, feeds, animations) is set aside first.
+Plan names, roles, credits, feature switches, ids and dates are never changed:
+they decide what a page renders.
 
 ### surface/expected-absent-present
 
@@ -190,28 +208,67 @@ The config says an identity must not receive a string (`absentText`) or an
 element (`absentSelectors`) on a page, and it is there: visible, hidden, in
 an attribute, a script or storage. **High / high**: the operator's contract.
 
+### surface/higher-tier-data-in-response
+
+A JSON value that the top tier's page **shows** arrived for a lower tier whose
+page does **not** show it. Also fires when both receive a whole list and only
+the lower tier's page cuts it short.
+
+| How it was settled | Severity | Confidence |
+|---|---|---|
+| Changing the value changes the top tier's page and not the lower tier's | high | high |
+| Read from data embedded in the document, or the page cannot be replayed | high | medium |
+| The label of a menu entry, the same for everyone | medium | high |
+
+Does not fire when the lower tier sees the value on this page or any other
+checked page, when the value is empty, zero or masked, or for interface
+wording sent as JSON (translation files). Fix it on the server: decide who is
+asking and leave the field out, or cut the list there.
+
 ### surface/hidden-higher-tier-content
 
 Text the top tier can **see** is **present but hidden** for a lower tier, by
-any of the methods above or by sitting in an attribute, script or storage.
-The paywall is cosmetic: anyone on the lower tier reads it in DevTools.
-**High / high**: the same text visible to one tier and hidden in another's
-page is not a coincidence.
+any of the methods above or by sitting in an attribute, embedded data or
+storage. The paywall is cosmetic: anyone on the lower tier reads it in
+DevTools. **High / high**: the same text visible to one tier and hidden in
+another's page is not a coincidence. **High / medium** when the same line sits
+hidden in the same place with the account's own numbers in it.
 
-Does not fire for UI hidden for every tier (tabs, menus, dialogs), for text
-the lower tier can also see, for text the lower tier never receives (the
-correct fix), or for strings shorter than `minTextLength` (default 12).
-Compare the same content across tiers: a demo report, a premium article, a
-plan-gated dashboard with fixture data.
+Does not fire for UI hidden for every tier (tabs, menus, dialogs, the second
+copy of a marquee), for content that moves in and out of sight by itself, for
+text the lower tier can also see, for text it never receives (the correct
+fix), for strings shorter than `minTextLength` (default 12) unless they are a
+telling number, or for content already reported with the response it came from.
 
 ### surface/obscured-content
 
 A lower tier's page blurs, or renders in transparent ink, text that is not a
 placeholder. Blur is how UIs fake a paywall; legitimate hidden UI uses
-`display` or `visibility`. **High / medium**: the text may be a decoy the
-rule cannot recognise. Masks (`●●●`, `xxx`), repeated characters and lorem
-ipsum are skipped, which is also the fix: render placeholders behind the
-blur.
+`display` or `visibility`.
+
+| Where the text comes from | Severity | Confidence |
+|---|---|---|
+| It changes when a value in a response is changed | high | high |
+| It holds a value from data embedded in the document, or its origin is unknown | high | medium |
+| Unknown origin, one identity only, and the page never mentions an upgrade | high | low |
+| It is written in the page's own scripts and no data moves it | not reported | |
+
+Masks (`●●●`, `xxx`), repeated characters and lorem ipsum are skipped, and so
+is anything the top tier sees blurred as well. The fix is to render a
+placeholder behind the blur.
+
+### surface/higher-tier-content-in-script
+
+Text of 24 characters or more that only the top tier sees is written in a
+script the lower tier downloads. **Medium / low**: labels and feature
+descriptions live there too. It matters when the text is what people pay for:
+lessons, templates or answers kept in a constant.
+
+### surface/unexplained-data
+
+With nobody more privileged to compare to, a page that asks for an upgrade
+received values that change nothing on it. **Medium / low**: a prompt to look.
+Checking with a free and a paid account answers it.
 
 ## Adapters
 

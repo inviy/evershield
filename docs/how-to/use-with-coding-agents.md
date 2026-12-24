@@ -15,10 +15,13 @@ scans the project.
 ## Any MCP client
 
 `evershield mcp` is a Model Context Protocol server over stdio, so an agent
-can scan the build while it writes the code. Tools: `evershield_scan`,
-`evershield_recon`, `evershield_audit`, `evershield_surface`,
-`evershield_explain_rule`. They return the same JSON a CI run produces;
-`audit` and `surface` still talk only to the origin in your config.
+can check the running app and the build while it writes the code. Tools:
+`evershield_check`, `evershield_scan`, `evershield_recon`, `evershield_audit`,
+`evershield_surface`, `evershield_explain_rule`. They return the same JSON a CI
+run produces. `evershield_check` opens only addresses on your computer or the
+one in your config, `audit` and `surface` only the one in your config, and no
+tool takes a command to run. Accounts come from `evershield login`, which you
+run yourself: the agent never handles a password.
 
 ```bash
 # Claude Code (also included in the plugin above)

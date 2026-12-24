@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { parseConfig } from "../config.ts";
-import { launchPlaywrightDriver, type SurfaceDriver } from "./driver.ts";
+import { launchDriver, type SurfaceDriver } from "./driver.ts";
 import { runSurface } from "./run.ts";
 import type { SurfaceSnapshot } from "./types.ts";
 
@@ -48,7 +48,7 @@ async function withApp(body: (baseUrl: string) => Promise<void>): Promise<void> 
 
 async function tryDriver(): Promise<SurfaceDriver | string> {
   try {
-    return await launchPlaywrightDriver();
+    return await launchDriver();
   } catch (error) {
     return error instanceof Error ? error.message.split("\n")[0]! : String(error);
   }
@@ -57,9 +57,9 @@ async function tryDriver(): Promise<SurfaceDriver | string> {
 test("against a real browser: every cosmetic paywall is found, shared hidden UI and placeholders are not", async (t) => {
   const driver = await tryDriver();
   if (typeof driver === "string") {
-    // CI installs Chromium, so this must not skip there.
-    if (process.env.CI !== undefined) throw new Error(`Chromium is required in CI: ${driver}`);
-    t.skip(`no Chromium available for Playwright: ${driver}`);
+    // GitHub-hosted runners ship Chrome, so this must not skip there.
+    if (process.env.CI !== undefined) throw new Error(`a browser is required in CI: ${driver}`);
+    t.skip(`no browser available: ${driver}`);
     return;
   }
   try {

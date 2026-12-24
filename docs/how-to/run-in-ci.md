@@ -36,11 +36,54 @@ jobs:
           path: ./dist
 ```
 
+## Check the running app in CI
+
+`command: check` starts your built app, opens it in the runner's Chrome and
+stops it again:
+
+```yaml
+      - run: npm ci && npm run build
+      - uses: inviy/evershield@v0
+        with:
+          command: check
+          start: npm start
+          url: http://localhost:3000
+        env:
+          EVERSHIELD_FREE_SESSION: ${{ secrets.EVERSHIELD_FREE_SESSION }}
+          EVERSHIELD_PRO_SESSION: ${{ secrets.EVERSHIELD_PRO_SESSION }}
+```
+
+Sign-ins saved by `evershield login` stay on your computer. In CI, give the
+accounts through the environment and name them in `evershield.config.json`:
+
+```json
+{
+  "surface": {
+    "baseUrl": "http://localhost:3000",
+    "tiers": ["free", "pro"],
+    "identities": {
+      "free": { "cookies": { "session": "${EVERSHIELD_FREE_SESSION}" } },
+      "pro":  { "cookies": { "session": "${EVERSHIELD_PRO_SESSION}" } }
+    },
+    "pages": [{ "path": "/report" }]
+  }
+}
+```
+
+Without accounts it checks as a visitor. If the accounts turn out to see the
+same pages, a session has probably run out, and the command exits 2 instead of
+passing.
+
+Any other CI works the same way, on a machine with Chrome:
+
+```bash
+npx evershield check --start "npm start" http://localhost:3000
+```
+
 ## Also audit API responses in CI
 
-The Action runs layer 1 (`scan`) by default. Set `command: audit` to run
-layer 2 against a deployed preview or staging API, with the tokens from
-repository secrets:
+`command: audit` calls the endpoints you list, against a deployed preview or
+staging API, with the tokens from repository secrets:
 
 ```yaml
       - uses: inviy/evershield@v0
@@ -52,19 +95,9 @@ repository secrets:
 ```
 
 The `audit` section of `evershield.config.json` decides which URL is called
-(see [Audit API responses](audit-api-responses.md)). Its results are
-uploaded under their own code-scanning category, `evershield-audit`.
-
-Layer 3 (`surface`) is not available in the Action yet: it needs Playwright
-and a browser on the runner. Run it as a plain step instead:
-
-```yaml
-      - run: npm install --save-dev playwright && npx playwright install --with-deps chromium
-      - run: npx evershield surface
-        env:
-          EVERSHIELD_FREE_STATE: free.json
-          EVERSHIELD_PRO_STATE: pro.json
-```
+(see [Audit API responses](audit-api-responses.md)). Results of `check` and
+`audit` are uploaded under their own code-scanning categories,
+`evershield-check` and `evershield-audit`.
 
 ## Exit codes
 

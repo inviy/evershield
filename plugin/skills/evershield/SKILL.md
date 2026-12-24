@@ -29,7 +29,20 @@ screen, not from DevTools or a script. The boundary is what the server sends.
 
 ## Verify
 
-Build the app, then scan the output (adjust the directory to the framework:
+With the dev server running, look at what the browser receives:
+
+```bash
+npx evershield check
+```
+
+`✖` lines are data that arrived without being shown; each names the response
+field and how it was confirmed. As a visitor it finds real values behind a
+blur. To compare plans it needs accounts: ask the user to run
+`npx evershield login free` and `npx evershield login pro` themselves (a window
+opens, they sign in), then run `check` again. Never ask for their password.
+"Nothing was compared" is not a pass.
+
+After changing the bundle, env vars or `public/`, build the app and scan the output (adjust the directory to the framework:
 `.next`, `dist`, `build`, `.output/public`):
 
 ```bash

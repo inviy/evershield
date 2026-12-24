@@ -33,8 +33,22 @@ const RULES_DOC = "https://github.com/inviy/evershield/blob/main/docs/rules.md";
 const help = (id: string) => `${RULES_DOC}#${id.replace("/", "")}`;
 
 const PRIVILEGED_NAME = /^(?:is_?)?(?:premium|pro|pro_?only|paid|plus|enterprise|admin|internal|private|debug|cost|margin|staff|owner_?only)(?:_|$)|_(?:premium|pro|paid|internal|admin|cost)$/i;
+/** Tested against the snake_case form, so "stripeSecretKey" and "stripe_secret_key" are one name. */
 const SENSITIVE_NAME =
-  /(?:^|_)(?:password(?:_?hash)?|hashed_?password|passwd|secret|api_?key|access_?token|refresh_?token|private_?key|ssn|card_?number|cvv)$|^(?:apiKey|accessToken|refreshToken|privateKey|cardNumber|passwordHash)$/i;
+  /(?:^|_)(?:password(?:_?(?:hash|digest))?|(?:hashed|encrypted)_?password|passwd|secret(?:_key)?|api_?key|access_?token|refresh_?token|private_?key|service_role(?:_key)?|ssn|card_?number|cvv)$/;
+/** Handing the caller their own session is what a sign-in endpoint is for. */
+const SESSION_TOKEN = /(?:^|_)(?:access|refresh)_?token$/;
+const SIGN_IN = /(?:^|[/_.-])(?:auth|oauth2?|token|sessions?|sign-?in|log-?in|sign-?up|register|refresh)(?:[/_.?)\s-]|$)/i;
+
+function snake(name: string): string {
+  return name.replace(/([a-z\d])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").replace(/-/g, "_").toLowerCase();
+}
+
+/** Values that carry nothing: empty, masked ("****1234"), or made for the browser (Stripe client secrets and publishable keys). */
+function harmless(value: unknown): boolean {
+  if (typeof value !== "string") return typeof value === "object";
+  return value.trim() === "" || /^[*•x.\s-]{3,}\w{0,4}$/i.test(value) || /^\[?redacted\]?$/i.test(value) || /^(?:pi|seti|cs|src)_\w+_secret_/.test(value) || /^pk_(?:live|test)_/.test(value);
+}
 
 /** Array element paths ("items[]") share their leaf with the array itself; checking both would double-report. */
 function isElementPath(path: string): boolean {
@@ -96,7 +110,7 @@ export const higherTierFieldInLowerTier: ResponseRule = {
       if (!okJson(response)) return;
       for (const [path, value] of presentPaths(response.json)) {
         if (isElementPath(path)) continue;
-        const leaf = leafName(path);
+        const leaf = snake(leafName(path));
         if (!PRIVILEGED_NAME.test(leaf) || typeof value === "boolean") continue;
         findings.push({
           ruleId: higherTierFieldInLowerTier.id,
@@ -125,7 +139,9 @@ export const sensitiveField: ResponseRule = {
       const response = observation.responses.get(identity);
       if (!okJson(response)) continue;
       for (const [path, value] of presentPaths(response.json)) {
-        if (isElementPath(path) || !SENSITIVE_NAME.test(leafName(path)) || typeof value === "boolean" || seen.has(path)) continue;
+        const leaf = snake(leafName(path));
+        if (isElementPath(path) || !SENSITIVE_NAME.test(leaf) || typeof value === "boolean" || seen.has(path) || harmless(value)) continue;
+        if (SESSION_TOKEN.test(leaf) && SIGN_IN.test(observation.label)) continue;
         seen.add(path);
         findings.push({
           ruleId: sensitiveField.id,

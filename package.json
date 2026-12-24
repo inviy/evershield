@@ -1,7 +1,7 @@
 {
   "name": "evershield",
-  "version": "0.7.1",
-  "description": "Your paywall is probably just CSS: find Pro data that free users receive in API responses and the rendered page, plus secrets in the bundle",
+  "version": "0.8.0",
+  "description": "Find what your app sends without showing: Pro data in a free user's responses, real text behind a blur, keys in the bundle. One command, no setup.",
   "license": "MIT",
   "author": "Lee Dongwook (@inviy)",
   "repository": {
@@ -14,21 +14,24 @@
   },
   "keywords": [
     "security",
-    "exposure",
+    "paywall",
+    "data-exposure",
+    "excessive-data-exposure",
+    "access-control",
+    "authorization",
+    "pricing-tiers",
+    "saas",
+    "nextjs",
+    "supabase",
     "client-side",
     "bundle",
     "sourcemap",
     "secrets",
-    "authorization",
-    "paywall",
-    "pricing-tiers",
-    "access-control",
-    "static-analysis",
     "sarif",
     "ci",
     "devsecops",
-    "playwright",
-    "dom"
+    "mcp",
+    "cli"
   ],
   "type": "module",
   "bin": {
@@ -62,20 +65,6 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "marked": "16.4.2",
-    "playwright": "1.56.1",
-    "playwright-core": "1.56.1",
     "typescript": "^5.8.0"
-  },
-  "peerDependencies": {
-    "playwright": ">=1.40.0",
-    "playwright-core": ">=1.40.0"
-  },
-  "peerDependenciesMeta": {
-    "playwright": {
-      "optional": true
-    },
-    "playwright-core": {
-      "optional": true
-    }
   }
 }

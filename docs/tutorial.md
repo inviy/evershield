@@ -22,7 +22,27 @@ Now run the fixed version and notice it reports nothing:
 npx evershield demo --fixed
 ```
 
-## 2. Add evershield to your project
+## 2. Check your own app
+
+Start your app, and in a second terminal, in the project folder:
+
+```bash
+npx evershield check
+```
+
+It opens the app in your browser's engine, without a window, and lists what
+arrives without being shown. If your app has plans, sign in once as each and
+run it again; that comparison finds the most:
+
+```bash
+npx evershield login free
+npx evershield login pro
+npx evershield check
+```
+
+More on reading the result: [Find data your app sends without showing](how-to/find-cosmetic-paywalls.md).
+
+## 3. Add evershield to your project
 
 In your project root:
 
@@ -34,7 +54,7 @@ It detects your framework and build directory and writes
 `evershield.config.json` and `.github/workflows/evershield.yml`. Nothing
 existing is overwritten.
 
-## 3. Scan your build
+## 4. Scan your build
 
 Build as you normally do, then scan the output:
 
@@ -51,7 +71,7 @@ echo $?
 
 `0` means nothing blocking. `1` means at least one `✖` line.
 
-## 4. Deal with a finding
+## 5. Deal with a finding
 
 For each `✖` line, do one of two things:
 
@@ -63,11 +83,13 @@ For each `✖` line, do one of two things:
 
 Repeat until the scan exits `0`.
 
-## 5. Check what each plan receives
+## 6. Pin down what each plan may receive
 
-The build scan only sees shipped files. The leak evershield was built for is
-a free user receiving Pro data at runtime. If your app has plans, go on to
-[Audit what each plan receives from your API](how-to/audit-api-responses.md).
+`check` finds what leaks today. To state which fields a plan must never
+receive, and fail the build when one slips in, go on to
+[Audit what each plan receives from your API](how-to/audit-api-responses.md),
+and to run `check` itself on every pull request, see
+[Run evershield in CI](how-to/run-in-ci.md).
 
 ## What you did
 

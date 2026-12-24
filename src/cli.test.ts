@@ -6,7 +6,10 @@ import { VERSION } from "./index.ts";
 import { fake, withTempDir } from "./test-support.ts";
 
 test("prints help with no arguments and exits 0", async () => {
-  const result = await run([]);
+  const first = await run([]);
+  assert.equal(first.code, 0);
+  assert.match(first.stdout, /npx evershield check/);
+  const result = await run(["--help"]);
   assert.equal(result.code, 0);
   assert.match(result.stdout, /Usage:/);
   assert.equal(result.stderr, "");

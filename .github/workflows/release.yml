@@ -1,16 +1,15 @@
 name: Release
 
-# Stages a release on npm when a version tag is pushed, using npm trusted
+# Publishes a release to npm when a version tag is pushed, using npm trusted
 # publishing (OIDC): no npm token is stored anywhere. The tag must match
-# package.json.
+# package.json and point at a commit on main, and the full check must pass.
 #
-# Staged, not published: the version waits in npm's stage queue until a
-# maintainer approves it with 2FA (npmjs.com, or `npm stage approve <id>`).
-# A compromised workflow can submit a release but never make one public.
+# The version is public as soon as this finishes; nobody approves it on npm.
+# Whoever can push a tag here can publish, so the GitHub account needs 2FA.
 #
-# One-time setup on npmjs.com (package settings → Trusted publisher):
+# One-time setup on npmjs.com (package settings → Trusted publishing):
 #   provider GitHub Actions · owner inviy · repository evershield ·
-#   workflow release.yml · environment (leave empty) · permission: stage publish
+#   workflow release.yml · environment (leave empty) · allow npm publish
 
 on:
   push:
@@ -25,17 +24,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the main check below needs history
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
           registry-url: https://registry.npmjs.org
-      - name: npm CLI with staged publishing (11.15+; npm 12 needs a newer Node 22)
+      - name: npm CLI with trusted publishing (11.5.1+; npm 12 needs a newer Node 22)
         run: npm install -g npm@11 && npm --version
       - run: pnpm install --frozen-lockfile
-      - name: Chromium for the layer 3 integration test
-        run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Tag must match package.json
         run: |
           tag="${GITHUB_REF_NAME#v}"
@@ -44,29 +43,24 @@ jobs:
             echo "::error::tag v$tag does not match package.json version $version"
             exit 1
           fi
+      - name: Tag must be on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main; merge it first"
+            exit 1
+          fi
       - run: pnpm check
       - name: Skip if this version is already on npm
         id: published
         run: |
-          # Re-running the workflow for a version that was already approved
-          # must not stage it again. Releases are never published by hand
-          # any more, so a single check is enough.
+          # Re-running the workflow for a published version is not an error.
           version="$(node -p "require('./package.json').version")"
           if npm view "evershield@$version" version >/dev/null 2>&1; then
             echo "::notice::evershield@$version is already published; skipping"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Stage for approval
+      - name: Publish
         if: steps.published.outputs.exists != 'true'
         run: |
-          npm stage publish --access public --provenance 2>&1 | tee stage.log
-          {
-            echo "## evershield ${GITHUB_REF_NAME} is staged, not yet public"
-            echo
-            echo "Approve it with 2FA at https://www.npmjs.com/package/evershield (staged versions),"
-            echo "or run \`npm stage list evershield\` then \`npm stage approve <stage-id>\`."
-            echo
-            echo '```'
-            cat stage.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          npm publish --access public --provenance
+          echo "evershield ${GITHUB_REF_NAME} is public: https://www.npmjs.com/package/evershield" >> "$GITHUB_STEP_SUMMARY"

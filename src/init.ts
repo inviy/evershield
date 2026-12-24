@@ -123,6 +123,13 @@ ${setup}      - run: ${INSTALL[detection.packageManager]}
       - uses: inviy/evershield@v0
         with:
           path: ${detection.buildDir}
+      # Opens the built app in the runner's Chrome and looks for data that
+      # arrives without being shown. Adjust the start command, then uncomment.
+      # - uses: inviy/evershield@v0
+      #   with:
+      #     command: check
+      #     start: ${detection.packageManager === "npm" ? "npm start" : `${detection.packageManager} start`}
+      #     url: http://localhost:3000
 `;
 }
 

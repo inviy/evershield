@@ -1,12 +1,16 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsConfig } from "node:util";
 
 import { runAudit } from "./audit/run.ts";
+import { findRunningApps, parseAddress, resolveCheck, startApp, type StartedApp } from "./check.ts";
 import { renderDemoJson, renderDemoText, runDemo } from "./demo.ts";
 import { applyIgnores, type Config, ConfigError, loadConfig } from "./config.ts";
 import { runInit } from "./init.ts";
+import { openSignIn, STATE_DIR, validName } from "./login.ts";
 import { runRecon } from "./recon.ts";
+import { nothingCompared, renderCheck } from "./report/check.ts";
+import { renderHtml } from "./report/html.ts";
 import { renderReconJson, renderReconSarif, renderReconText } from "./report/recon.ts";
 import { runSurface } from "./surface/run.ts";
 import { VERSION, type Confidence, type Severity } from "./index.ts";
@@ -26,6 +30,14 @@ const HELP = `evershield ${VERSION}
 Shield everything, everywhere.
 
 Usage:
+  evershield check [address] [options]
+                                    Open your running app in the browser you already have and
+                                    find data that arrives without being shown: Pro values in
+                                    a free account's responses, real text behind a blur.
+                                    No config needed. Finds the app on the usual ports, or
+                                    takes an address on this computer
+  evershield login <name> [address] Open a window, sign in there yourself, and check can look
+                                    at the app as that account (free, pro, admin, ...)
   evershield demo [--fixed] [--no-browser] [--format <text|json>]
                                     See it work in 30 seconds: runs all three layers on a
                                     built-in app whose paywall is only CSS. No config needed.
@@ -42,15 +54,22 @@ Usage:
                                     against REA's own output
   evershield audit [options]        Layer 2: call configured endpoints as each identity
                                     and compare what they receive (needs config "audit")
-  evershield surface [options]      Layer 3: open configured pages as each identity in a
-                                    headless browser and find content that is present but
-                                    hidden (needs config "surface" and Playwright)
+  evershield surface [options]      Layer 3: the engine behind check, on exactly the pages and
+                                    identities in config "surface"
   evershield mcp                    Run as an MCP server over stdio for coding agents
-                                    (tools: scan, recon, audit, surface, explain_rule)
+                                    (tools: check, scan, recon, audit, surface, explain_rule)
   evershield --version              Print version
   evershield --help                 Show this help
 
-Options (scan, audit, surface):
+Check options:
+  --as <name,name>                  Accounts to compare, least access first (default: every
+                                    sign-in you saved, or a visitor when there is none)
+  --page <path>                     Check this page only; repeat for more
+  --pages <number>                  Follow links up to this many pages (default: 10)
+  --start <command>                 Start the app, check it, stop it: --start "npm start"
+  --html <file>                     Also write a report with pictures to open in a browser
+
+Options (check, scan, audit, surface):
   --format <text|json|sarif>        Output format (default: text)
   --output <file>                   Write the report to a file; stdout gets a one-line summary
   --config <file>                   Config file (default: ./evershield.config.json if present)
@@ -64,6 +83,19 @@ Scan options:
 
 Exit codes: 0 clean · 1 blocking findings · 2 usage or runtime error
 Documentation: https://github.com/inviy/evershield
+`;
+
+const WELCOME = `evershield ${VERSION}
+
+Find what your app sends without showing: Pro data in a free user's
+responses, real text behind a blur, keys in the bundle.
+
+  npx evershield check              check the app running on this computer
+  npx evershield login pro          sign in once, then check compares accounts
+  npx evershield demo               see it on a built-in leaky app
+  npx evershield scan dist          look through a finished build
+
+Every command: npx evershield --help
 `;
 
 function usageError(message: string): CliResult {
@@ -82,9 +114,11 @@ interface CommonOptions {
   failOn: Severity | "none" | undefined;
   minConfidence: Confidence | undefined;
   adapter: Adapter["name"] | undefined;
+  /** Values of the command's own options. */
+  extra: ReturnType<typeof parseArgs>["values"];
 }
 
-function parseCommonOptions(rest: readonly string[]): CommonOptions | CliResult {
+function parseCommonOptions(rest: readonly string[], own: NonNullable<ParseArgsConfig["options"]> = {}): CommonOptions | CliResult {
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -97,6 +131,7 @@ function parseCommonOptions(rest: readonly string[]): CommonOptions | CliResult 
         "fail-on": { type: "string" },
         "min-confidence": { type: "string" },
         adapter: { type: "string" },
+        ...own,
       },
     });
   } catch (error) {
@@ -125,6 +160,7 @@ function parseCommonOptions(rest: readonly string[]): CommonOptions | CliResult 
     failOn,
     minConfidence,
     adapter,
+    extra: parsed.values,
   };
 }
 
@@ -136,10 +172,9 @@ function gateFor(options: CommonOptions, config: Config): Gate {
   };
 }
 
-async function finish(report: Report, gate: Gate, options: CommonOptions): Promise<CliResult> {
+async function finish(report: Report, gate: Gate, options: CommonOptions, text: () => string = () => renderText(report, gate)): Promise<CliResult> {
   const blocking = report.findings.filter((finding) => isBlocking(finding, gate)).length;
-  const rendered =
-    options.format === "json" ? renderJson(report, gate) : options.format === "sarif" ? renderSarif(report, gate) : renderText(report, gate);
+  const rendered = options.format === "json" ? renderJson(report, gate) : options.format === "sarif" ? renderSarif(report, gate) : text();
   const code = blocking > 0 ? 1 : 0;
 
   if (options.outputPath === undefined) return { code, stdout: rendered, stderr: "" };
@@ -163,7 +198,8 @@ function failure(command: string, error: unknown): CliResult {
 export async function run(argv: readonly string[]): Promise<CliResult> {
   const [command, ...rest] = argv;
 
-  if (command === undefined || command === "--help" || command === "-h" || command === "help") {
+  if (command === undefined) return { code: 0, stdout: WELCOME, stderr: "" };
+  if (command === "--help" || command === "-h" || command === "help") {
     return { code: 0, stdout: HELP, stderr: "" };
   }
   if (command === "--version" || command === "-v" || command === "version") {
@@ -180,9 +216,10 @@ export async function run(argv: readonly string[]): Promise<CliResult> {
         ...skipped.map((file) => `  skipped  ${file} (exists; use --force to overwrite)`),
         "",
         "Next:",
-        `  1. Build, then try it locally:  npx evershield scan ${detection.buildDir}`,
-        "  2. Commit the workflow; every pull request is scanned and findings appear in the Security tab.",
-        "  3. Known-safe matches go in evershield.config.json under \"ignore\", each with a reason.",
+        "  1. With your app running:       npx evershield check",
+        `  2. Build, then:                 npx evershield scan ${detection.buildDir}`,
+        "  3. Commit the workflow; every pull request is scanned and findings appear in the Security tab.",
+        "  4. Known-safe matches go in evershield.config.json under \"ignore\", each with a reason.",
       ];
       if (detection.framework === "unknown") {
         lines.push("", `Could not detect a framework; edit the build step and path in .github/workflows/evershield.yml.`);
@@ -194,6 +231,8 @@ export async function run(argv: readonly string[]): Promise<CliResult> {
   }
   if (command === "recon") return reconCommand(rest);
   if (command === "demo") return demoCommand(rest);
+  if (command === "check") return checkCommand(rest);
+  if (command === "login") return loginCommand(rest);
   if (command !== "scan" && command !== "audit" && command !== "surface") {
     return usageError(`unknown command "${command}"`);
   }
@@ -258,6 +297,96 @@ export async function run(argv: readonly string[]): Promise<CliResult> {
     return await finish({ ...audited, findings: kept, ignored: ignored.length }, gate, options);
   } catch (error) {
     return failure("audit", error);
+  }
+}
+
+/** One line that replaces itself, for people only. */
+function progress(text: string): void {
+  if (process.stderr.isTTY === true) process.stderr.write(`\r\u001b[2K${text}`);
+}
+
+async function checkCommand(rest: readonly string[]): Promise<CliResult> {
+  const options = parseCommonOptions(rest, {
+    as: { type: "string" },
+    page: { type: "string", multiple: true },
+    pages: { type: "string" },
+    start: { type: "string" },
+    html: { type: "string" },
+  });
+  if ("code" in options) return options;
+  if (options.positionals.length > 1) return usageError(`check: unexpected argument "${options.positionals[1]}"`);
+  const { extra } = options;
+  const as = extra.as === undefined ? undefined : String(extra.as).split(",").map((name) => name.trim()).filter((name) => name !== "");
+  if (as !== undefined && (as.length === 0 || new Set(as).size !== as.length)) return usageError("check: --as needs names, least access first: --as free,pro");
+  const pages = extra.page === undefined ? undefined : (extra.page as string[]);
+  const limit = extra.pages === undefined ? undefined : Number(extra.pages);
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 200)) return usageError("check: --pages needs a number from 1 to 200");
+
+  let app: StartedApp | undefined;
+  try {
+    const address = options.positionals[0];
+    if (extra.start !== undefined) {
+      if (address === undefined) return usageError('check: --start needs the address the app will answer on: check --start "npm start" http://localhost:3000');
+      progress(`starting: ${String(extra.start)}`);
+      app = await startApp(String(extra.start), parseAddress(address).toString(), process.env);
+    }
+    const { config, source } = await loadConfig(options.configPath);
+    const { surface, others } = await resolveCheck({ cwd: process.cwd(), config, configSource: source, ...(address === undefined ? {} : { address }), ...(as === undefined ? {} : { as }), ...(pages === undefined ? {} : { pages }) });
+    const gate = gateFor(options, config);
+    const result = await runSurface(surface, {
+      // Pages named one by one are the whole request, unless a number says otherwise.
+      ...(limit === undefined && pages !== undefined ? {} : { maxPages: limit ?? 10 }),
+      onPage: (path, index) => progress(`page ${index + 1}  ${path}`),
+      ...(extra.html === undefined ? {} : { pictures: true }),
+    });
+    progress("");
+    if (result.snapshotsEvaluated === 0) throw new Error(`no page could be opened, so nothing was checked:\n  ${result.warnings.join("\n  ")}`);
+    const { kept, ignored } = applyIgnores(result.findings, config.ignore);
+    const report = { ...result, findings: kept, ignored: ignored.length };
+    const color = options.outputPath === undefined && process.stdout.isTTY === true && process.env.NO_COLOR === undefined;
+    const notes = others.length > 0 ? `Also running: ${others.join(", ")}. Give one as the address to check it.\n` : "";
+    let stderr = "";
+    if (extra.html !== undefined) {
+      const file = path.resolve(String(extra.html));
+      await writeFile(file, renderHtml(report, gate));
+      stderr = `evershield: report with pictures written to ${String(extra.html)}\n`;
+    }
+    const { pictures: _pictures, ...plain } = report;
+    const finished = await finish(plain, gate, options, () => renderCheck(plain, gate, { color, compared: surface.tiers.length > 1 }) + notes);
+    // A session that ran out must not turn into a green build.
+    const code = finished.code === 0 && nothingCompared(result) ? 2 : finished.code;
+    return { code, stdout: finished.stdout, stderr: `${finished.stderr}${stderr}${code === 2 && options.format !== "text" ? "evershield check: nothing was compared, the accounts saw the same pages\n" : ""}` };
+  } catch (error) {
+    progress("");
+    return failure("check", error);
+  } finally {
+    await app?.stop();
+  }
+}
+
+async function loginCommand(rest: readonly string[]): Promise<CliResult> {
+  const [name, address, ...more] = rest;
+  if (name === undefined || name.startsWith("-") || !validName(name)) return usageError("login: needs a name for the account: evershield login pro");
+  if (more.length > 0) return usageError(`login: unexpected argument "${more[0]}"`);
+  try {
+    const { config } = await loadConfig(undefined);
+    const url = address !== undefined ? parseAddress(address).toString() : (config.surface?.baseUrl ?? (await findRunningApps())[0]);
+    if (url === undefined) throw new Error("found no app running on this computer. Start yours, or give its address: npx evershield login pro http://localhost:3000");
+    process.stderr.write(
+      [`A browser window is opening on ${url}.`, `Sign in there as your ${name} account. The window has its own empty profile, and evershield does not see what you type.`, "", "Done? Close the window, or press Enter here.", ""].join("\n"),
+    );
+    let finished: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => (finished = resolve));
+    // Without a terminal there is nobody to press Enter: the window closing is the signal.
+    if (process.stdin.isTTY === true) process.stdin.once("data", finished).resume();
+    try {
+      await openSignIn(name, url, { cwd: process.cwd(), done });
+    } finally {
+      process.stdin.pause();
+    }
+    return { code: 0, stdout: `Saved as ${name}, in ${STATE_DIR}/${name} on this computer only (git ignores it).\nNext: npx evershield check${address === undefined ? "" : ` ${new URL(url).origin}`}\n`, stderr: "" };
+  } catch (error) {
+    return failure("login", error);
   }
 }
 

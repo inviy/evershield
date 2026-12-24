@@ -21,7 +21,6 @@ import { parseConfig } from "./config.ts";
 import type { Finding } from "./index.ts";
 import { type Gate, isBlocking, renderText, type Report } from "./report/index.ts";
 import { scanArtifact } from "./scan/artifact.ts";
-import { PLAYWRIGHT_MISSING } from "./surface/driver.ts";
 import { runSurface } from "./surface/run.ts";
 
 export type DemoMode = "leaky" | "fixed";
@@ -129,7 +128,7 @@ export interface DemoResult {
 }
 
 export interface DemoOptions {
-  /** Skip layer 3 even if Playwright is installed (used in tests). */
+  /** Skip layer 3 even if a browser is installed (used in tests). */
   noBrowser?: boolean;
 }
 
@@ -167,18 +166,7 @@ export async function runDemo(mode: DemoMode, options: DemoOptions = {}): Promis
       try {
         surfaceLayer.report = await runSurface(config.surface!, { env });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        // Only a missing Playwright gets the install hint; a missing browser or
-        // any other launch failure shows its own first line, which says what to fix.
-        surfaceLayer.skipped =
-          message === PLAYWRIGHT_MISSING
-            ? [
-                "skipped: this layer opens the page in a browser and needs Playwright.",
-                "   It is the one that finds the blurred Pro numbers sitting in the free user's DOM. To see it:",
-                "     npx playwright install chromium            # once, downloads the browser",
-                "     npx -p evershield -p playwright evershield demo",
-              ].join("\n")
-            : `skipped: ${message.split("\n")[0]}`;
+        surfaceLayer.skipped = `skipped: ${(error instanceof Error ? error.message : String(error)).replaceAll("\n", "\n   ")}`;
       }
     }
     layers.push(surfaceLayer);
@@ -221,7 +209,7 @@ export function renderDemoText(result: DemoResult, gate: Gate): string {
       `${result.findings.length} finding(s), ${blocking} blocking. The paywall was CSS; the data was already in the free user's hands.`,
       "",
       "See the same app after the fixes:   npx evershield demo --fixed",
-      "Check your own app:                 npx evershield init",
+      "Check your own app, while it runs:  npx evershield check",
     );
   } else {
     lines.push(`${result.findings.length} finding(s). Withheld on the server, placeholders behind the blur, no key or map shipped.`);

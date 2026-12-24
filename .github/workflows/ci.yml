@@ -22,13 +22,13 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Chromium for the layer 3 integration test
-        run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
       - name: Smoke-test the built CLI
-        run: node dist/bin.js --version
+        run: |
+          node dist/bin.js --version
+          node dist/bin.js demo
       - name: evershield scans its own build output
         run: node dist/bin.js scan dist --format sarif --output evershield.sarif && node -e "JSON.parse(require('fs').readFileSync('evershield.sarif','utf8'))"
 
@@ -43,6 +43,5 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Chromium for the layer 3 integration test
-        run: pnpm exec playwright install --only-shell chromium
+      # The surface tests use the Chrome that ships with the runner.
       - run: pnpm check

@@ -6,7 +6,7 @@
  * one finding model from day one. See docs/design.md for the rationale.
  */
 
-export const VERSION = "0.7.1";
+export const VERSION = "0.8.0";
 
 /** How sure evershield is that a finding is real. Drives exit codes and CI gating. */
 export type Confidence = "high" | "medium" | "low";
@@ -36,6 +36,8 @@ export interface Finding {
   remediation?: string;
   /** Rule documentation URL. */
   helpUri?: string;
+  /** Path of the page a surface finding was seen on. */
+  page?: string;
 }
 
 export interface ScanSummary {
