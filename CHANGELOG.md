@@ -346,7 +346,8 @@ First release: layer 1, the built-artifact scan.
   scanning, then fails on blocking findings.
 - Matched values are redacted in every output format.
 
-[Unreleased]: https://github.com/inviy/evershield/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/inviy/evershield/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/inviy/evershield/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/inviy/evershield/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/inviy/evershield/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/inviy/evershield/compare/v0.5.0...v0.6.0
