@@ -42,6 +42,9 @@ change rule defaults and output shapes; each such change is listed.
 - `surface` needs only `baseUrl` in its config; accounts and pages are optional.
 - `evershield` without a command prints a short start page. The full help is
   `evershield --help`.
+- Releases are public as soon as the release workflow passes; they no longer
+  wait for approval on npm. The workflow now also refuses a tag that is not on
+  `main`.
 
 ### Fixed
 
