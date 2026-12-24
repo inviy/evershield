@@ -29,12 +29,12 @@ export class BrowserMissingError extends Error {
 }
 
 /** Newest first: `chromium-1243` before `chromium-1200`. */
-function versioned(root: string, prefix: string, tails: string[]): string[] {
+function versioned(join: typeof path.join, root: string, prefix: string, tails: string[]): string[] {
   try {
     return readdirSync(root)
       .filter((name) => name.startsWith(prefix))
       .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
-      .flatMap((name) => tails.map((tail) => path.join(root, name, tail)));
+      .flatMap((name) => tails.map((tail) => join(root, name, tail)));
   } catch {
     return [];
   }
@@ -43,31 +43,33 @@ function versioned(root: string, prefix: string, tails: string[]): string[] {
 export function browserCandidates(given: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string[] {
   // Windows spells it "ProgramFiles"; process.env forgives the case, a copy of it does not.
   const env = platform === "win32" ? Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toUpperCase(), value])) : given;
+  // Paths are written the way the system asked about writes them, not the one this runs on.
+  const { join } = platform === "win32" ? path.win32 : path.posix;
   const home = homedir();
   const out: string[] = [];
   if (platform === "win32") {
     const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((root): root is string => root !== undefined && root !== "");
     for (const tail of ["Google\\Chrome\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe", "Chromium\\Application\\chrome.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe"]) {
-      for (const root of roots) out.push(path.win32.join(root, tail));
+      for (const root of roots) out.push(join(root, tail));
     }
   } else if (platform === "darwin") {
     for (const app of ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser", "Google Chrome Canary"]) {
-      for (const root of ["/Applications", path.join(home, "Applications")]) out.push(`${root}/${app}.app/Contents/MacOS/${app}`);
+      for (const root of ["/Applications", join(home, "Applications")]) out.push(`${root}/${app}.app/Contents/MacOS/${app}`);
     }
   } else {
     const names = ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "microsoft-edge-stable", "microsoft-edge", "brave-browser"];
     const dirs = (env.PATH ?? "").split(":").filter((dir) => dir.startsWith("/"));
-    for (const name of names) for (const dir of dirs) out.push(path.join(dir, name));
+    for (const name of names) for (const dir of dirs) out.push(join(dir, name));
   }
 
   const playwright =
     env.PLAYWRIGHT_BROWSERS_PATH !== undefined && env.PLAYWRIGHT_BROWSERS_PATH !== "0" && env.PLAYWRIGHT_BROWSERS_PATH !== ""
       ? env.PLAYWRIGHT_BROWSERS_PATH
       : platform === "win32"
-        ? path.join(env.LOCALAPPDATA ?? home, "ms-playwright")
+        ? join(env.LOCALAPPDATA ?? home, "ms-playwright")
         : platform === "darwin"
-          ? path.join(home, "Library/Caches/ms-playwright")
-          : path.join(env.XDG_CACHE_HOME ?? path.join(home, ".cache"), "ms-playwright");
+          ? join(home, "Library/Caches/ms-playwright")
+          : join(env.XDG_CACHE_HOME ?? join(home, ".cache"), "ms-playwright");
   const macApp = (name: string) => `${name}.app/Contents/MacOS/${name}`;
   const tails =
     platform === "win32"
@@ -75,10 +77,10 @@ export function browserCandidates(given: NodeJS.ProcessEnv = process.env, platfo
       : platform === "darwin"
         ? ["chrome-mac-arm64", "chrome-mac-x64", "chrome-mac"].flatMap((dir) => [`${dir}/${macApp("Google Chrome for Testing")}`, `${dir}/${macApp("Chromium")}`])
         : ["chrome-linux64/chrome", "chrome-linux/chrome"];
-  out.push(...versioned(playwright, "chromium-", tails));
+  out.push(...versioned(join, playwright, "chromium-", tails));
   const puppeteerTails =
     platform === "win32" ? ["chrome-win64/chrome.exe"] : platform === "darwin" ? ["chrome-mac-arm64", "chrome-mac-x64"].map((dir) => `${dir}/${macApp("Google Chrome for Testing")}`) : ["chrome-linux64/chrome"];
-  out.push(...versioned(path.join(env.PUPPETEER_CACHE_DIR ?? path.join(home, ".cache/puppeteer"), "chrome"), "", puppeteerTails));
+  out.push(...versioned(join, join(env.PUPPETEER_CACHE_DIR ?? join(home, ".cache/puppeteer"), "chrome"), "", puppeteerTails));
   return out;
 }
 
