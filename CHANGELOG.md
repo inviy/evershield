@@ -7,6 +7,52 @@ change rule defaults and output shapes; each such change is listed.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- `evershield check`: finds your running app, opens it in the Chrome or Edge
+  you already have, follows its links and reports data that arrives without
+  being shown. No config and no setup. `--start` starts and stops the app,
+  `--html` writes a report with pictures.
+- `evershield login <name>`: sign in once per account in an ordinary browser
+  window; `check` then compares what the accounts receive with what they are
+  shown. The session stays in `.evershield/`, which git ignores.
+- Findings are settled by experiment. A page is loaded again from its own
+  recording with a value changed, and evershield watches whose page moves.
+  Replays never call the app's API again.
+- Rules: `surface/higher-tier-data-in-response` (a value only Pro is shown is in
+  the free response, drawn as text, chart or link, or cut from a list in the
+  browser), `surface/higher-tier-content-in-script`, `surface/unexplained-data`.
+- Responses the page asks for, GraphQL, `__NEXT_DATA__` and React Server
+  Component props are read. So are open web components, form values and text
+  under a frosted panel (`backdrop-filter`).
+- MCP tool `evershield_check`, and `command: check` in the GitHub Action.
+- [docs/accuracy.md](docs/accuracy.md): 40 test apps, run in CI on every change.
+
+### Changed
+
+- **Playwright is no longer used.** `surface`, `demo` and `check` talk to an
+  installed Chrome, Edge or Chromium directly. Browsers that Playwright
+  downloaded are still found, and storage-state files still work. Remove
+  `playwright` from your project if evershield was the only reason for it.
+- `surface/obscured-content` traces blurred text to its source: high confidence
+  when it follows a value from a response, not reported when it is a stand-in
+  written in the page's code.
+- `surface` needs only `baseUrl` in its config; accounts and pages are optional.
+- `evershield` without a command prints a short start page. The full help is
+  `evershield --help`.
+
+### Fixed
+
+- `surface/*`: no more findings for gradient or outlined headings, sections that
+  fade in from a blur, live feeds and carousels, the second copy of a marquee,
+  development overlays, and values written in inline code.
+- `surface` no longer times out on pages that poll.
+- `response/sensitive-field` recognises names such as `stripeSecretKey`, and
+  ignores empty and masked values, a sign-in endpoint's own session tokens and
+  Stripe client secrets.
+
 ## [0.7.1] - 2026-11-02
 
 ### Changed
