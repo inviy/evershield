@@ -61,7 +61,10 @@ values are never printed in full.
 
 ## GitHub Action
 
-`uses: inviy/evershield@v0`
+`uses: inviy/evershield@v0.8.0`
+
+Name a full version. `@v0` still runs `scan` and `audit`, but it predates
+`command: check`.
 
 | Input | Required | Meaning |
 |---|---|---|

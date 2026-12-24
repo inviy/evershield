@@ -7,6 +7,12 @@ change rule defaults and output shapes; each such change is listed.
 
 ## [Unreleased]
 
+### Fixed
+
+- `evershield init` and the docs name a full action version
+  (`inviy/evershield@v0.8.0`). They named `@v0`, whose action does not know
+  `command: check`.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added
