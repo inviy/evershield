@@ -32,7 +32,7 @@ test("the workflow uses the detected build and grants only what the SARIF upload
   const workflow = renderWorkflow({ framework: "nextjs", buildDir: ".next", packageManager: "pnpm", buildCommand: "pnpm build" });
   assert.match(workflow, /pnpm install --frozen-lockfile/);
   assert.match(workflow, /run: pnpm build/);
-  assert.match(workflow, /uses: inviy\/evershield@v0\n\s+with:\n\s+path: \.next/);
+  assert.match(workflow, /uses: inviy\/evershield@v\d+\.\d+\.\d+\n\s+with:\n\s+path: \.next/);
   assert.match(workflow, /security-events: write/);
   assert.doesNotMatch(workflow, /contents: write/);
 });

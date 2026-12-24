@@ -9,6 +9,8 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { VERSION } from "./index.ts";
+
 export interface Detection {
   framework: "nextjs" | "vite" | "astro" | "create-react-app" | "nuxt" | "sveltekit" | "unknown";
   /** Build output directory relative to the project root. */
@@ -120,12 +122,12 @@ jobs:
       - uses: actions/checkout@v4
 ${setup}      - run: ${INSTALL[detection.packageManager]}
       - run: ${detection.buildCommand}
-      - uses: inviy/evershield@v0
+      - uses: inviy/evershield@v${VERSION}
         with:
           path: ${detection.buildDir}
       # Opens the built app in the runner's Chrome and looks for data that
       # arrives without being shown. Adjust the start command, then uncomment.
-      # - uses: inviy/evershield@v0
+      # - uses: inviy/evershield@v${VERSION}
       #   with:
       #     command: check
       #     start: ${detection.packageManager === "npm" ? "npm start" : `${detection.packageManager} start`}

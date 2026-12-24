@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm ci && npm run build      # produce dist/ or .next/
-      - uses: inviy/evershield@v0
+      - uses: inviy/evershield@v0.8.0
         with:
           path: ./dist
 ```
@@ -43,7 +43,7 @@ stops it again:
 
 ```yaml
       - run: npm ci && npm run build
-      - uses: inviy/evershield@v0
+      - uses: inviy/evershield@v0.8.0
         with:
           command: check
           start: npm start
@@ -86,7 +86,7 @@ npx evershield check --start "npm start" http://localhost:3000
 staging API, with the tokens from repository secrets:
 
 ```yaml
-      - uses: inviy/evershield@v0
+      - uses: inviy/evershield@v0.8.0
         with:
           command: audit
         env:

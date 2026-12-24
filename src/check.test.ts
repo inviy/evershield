@@ -144,7 +144,8 @@ async function withTempDirConfig<T>(body: (config: string) => Promise<T>): Promi
   return out!;
 }
 
-test("check runs end to end on the demo app, as a visitor", { timeout: 60_000 }, async (t) => {
+// Five full checks in a row: about 20 s on Linux, 44 to 58 s on the Windows runner next to the other tests.
+test("check runs end to end on the demo app, as a visitor", { timeout: 180_000 }, async (t) => {
   const app = await startDemoServer("leaky");
   try {
     const checked = await run(["check", app.origin, "--pages", "1"]);
